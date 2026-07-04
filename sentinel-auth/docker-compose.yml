@@ -1,0 +1,29 @@
+version: "3.9"
+
+services:
+  oracle-db:
+    image: gvenzl/oracle-xe:21-slim
+    container_name: sentinel-oracle
+    hostname: sentinel-oracle
+    restart: unless-stopped
+    ports:
+      - "1521:1521"
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:changeme}
+      APP_USER: "sentinel_app"
+      APP_USER_PASSWORD: ${APP_PASSWORD:changeme}
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+      - oracle_setup:/opt/oracle/scripts/setup.d
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+volumes:
+  oracle_data:
+    name: sentinel-oracle-data
+  oracle_setup:
+    name: sentinel-oracle-setup

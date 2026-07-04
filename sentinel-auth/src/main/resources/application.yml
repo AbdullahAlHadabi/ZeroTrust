@@ -1,0 +1,32 @@
+jwt:
+  secret-key: ${JWT_SECRET:change-me-to-a-secure-random-string-min-256-bits}
+  expiration-ms: 86400000
+
+auth:
+  sql-injection:
+    enabled: true
+  lockout:
+    max-attempts: 5
+    duration-minutes: 30
+  ip:
+    max-attempts: 10
+    time-window-minutes: 15
+  proxy:
+    # Only trust X-Forwarded-For when the direct TCP connection comes from one of these.
+    # Loopback addresses cover local dev. Add your reverse-proxy IP for production.
+    trusted-ips: "127.0.0.1,0:0:0:0:0:0:0:1"
+
+spring:
+  datasource:
+    url: jdbc:oracle:thin:@localhost:1521/XEPDB1
+    username: sentinel_app
+    password: ${DB_PASSWORD:changeme}
+    driver-class-name: oracle.jdbc.OracleDriver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.OracleDialect

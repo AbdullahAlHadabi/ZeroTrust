@@ -1,0 +1,44 @@
+# Build output
+target/
+build/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Tools / binaries
+qoder-jetbrains-0.19.5__2_/
+*.exe
+*.jar
+
+# Certificates and keys
+certs/
+*.p12
+*.jks
+*.pem
+*.key
+
+# Environment
+.env
+*.env
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Screenshots and test artifacts
+ss-*.png
+*.ico
+
+# Node
+node_modules/
+
+# Attack scripts (security testing tools)
+attack-scripts/
+brute_force.py
+sql_injection.py
+find-403.js
+dashboard-test.js

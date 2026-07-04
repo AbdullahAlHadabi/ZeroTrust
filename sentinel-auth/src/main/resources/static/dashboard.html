@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sentinel Auth Dashboard</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, monospace;
+    background: #0d1117;
+    color: #c9d1d9;
+    padding: 24px;
+    min-height: 100vh;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #21262d;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    color: #58a6ff;
+    letter-spacing: 0.5px;
+  }
+
+  h1 span { color: #8b949e; font-weight: 400; }
+
+  #last-updated {
+    font-size: 12px;
+    color: #8b949e;
+  }
+
+  #last-updated .dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    animation: pulse 1.5s infinite;
+  }
+
+  .dot.on  { background: #3fb950; }
+  .dot.off { background: #f85149; animation: none; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 20px;
+  }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+
+  section {
+    background: #161b22;
+    border: 1px solid #21262d;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  section h2 {
+    font-size: 14px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #8b949e;
+    padding: 14px 18px;
+    background: #0d1117;
+    border-bottom: 1px solid #21262d;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  section h2 .count {
+    font-size: 11px;
+    background: #21262d;
+    padding: 2px 8px;
+    border-radius: 12px;
+    color: #c9d1d9;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  thead th {
+    text-align: left;
+    padding: 8px 14px;
+    font-weight: 500;
+    color: #8b949e;
+    border-bottom: 1px solid #21262d;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    background: #161b22;
+  }
+
+  tbody td {
+    padding: 8px 14px;
+    border-bottom: 1px solid #1c2128;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+
+  tr.success td { background: rgba(63, 185, 80, 0.08); }
+  tr.failure  td { background: rgba(248, 81, 73, 0.08); }
+  tr.blocked  td { background: rgba(248, 81, 73, 0.15); }
+  tr.attack   td { background: rgba(188, 71, 255, 0.10); }
+
+  .badge {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .badge.success  { background: rgba(63, 185, 80, 0.2); color: #7ee787; }
+  .badge.failure  { background: rgba(248, 81, 73, 0.2); color: #ffa198; }
+  .badge.blocked  { background: rgba(248, 81, 73, 0.3); color: #ffa198; }
+  .badge.attack   { background: rgba(188, 71, 255, 0.25); color: #d2a8ff; }
+  .badge.taken    { background: rgba(210, 153, 34, 0.2); color: #e3b341; }
+
+  .ip-cell { font-family: monospace; color: #79c0ff; }
+  .ts-cell { color: #8b949e; font-size: 11px; }
+  .msg-cell { color: #c9d1d9; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .empty {
+    text-align: center;
+    color: #484f58;
+    padding: 28px 14px;
+    font-size: 13px;
+  }
+
+  .empty-row td { text-align: center; color: #484f58; padding: 28px 14px; font-size: 13px; background: transparent !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Sentinel Auth <span>Dashboard</span></h1>
+  <span id="last-updated"><span class="dot on"></span>Last updated: <span id="ts">--</span></span>
+</header>
+
+<div class="grid">
+  <section>
+    <h2>Login Attempts <span class="count" id="attempt-count">0</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Username</th><th>IP</th><th>Status</th><th>Message</th></tr>
+        </thead>
+        <tbody id="attempts-body"><tr class="empty-row"><td colspan="5">Waiting for data&hellip;</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Blocked IPs <span class="count" id="blocked-count">0</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>IP Address</th><th>Recent Attempts</th></tr></thead>
+        <tbody id="blocked-body"><tr class="empty-row"><td colspan="2">Waiting for data&hellip;</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+const STATE = {
+  maxAttempts: 100,
+  blockedIpsCache: []
+};
+
+function cssClass(attempt) {
+  if (!attempt.success) {
+    const r = attempt.failureReason || '';
+    if (r === 'IP_BLOCKED') return 'blocked';
+    if (r === 'SQL_INJECTION') return 'attack';
+    if (r === 'ACCOUNT_LOCKED') return 'blocked';
+    if (r === 'USERNAME_TAKEN') return 'taken';
+    return 'failure';
+  }
+  return 'success';
+}
+
+function statusBadge(attempt) {
+  if (attempt.success) return '<span class="badge success">OK</span>';
+  const labels = {
+    IP_BLOCKED:      'BLOCKED',
+    SQL_INJECTION:   'ATTACK',
+    ACCOUNT_LOCKED:  'LOCKED',
+    USERNAME_TAKEN:  'TAKEN'
+  };
+  return '<span class="badge ' + cssClass(attempt) + '">' +
+    (labels[attempt.failureReason] || 'FAIL') + '</span>';
+}
+
+function fmtTime(iso) {
+  if (!iso) return '--';
+  const d = new Date(iso);
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function renderAttempts(attempts) {
+  const tbody = document.getElementById('attempts-body');
+  if (!attempts || attempts.length === 0) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="5">No attempts yet</td></tr>';
+    document.getElementById('attempt-count').textContent = '0';
+    return;
+  }
+  document.getElementById('attempt-count').textContent = attempts.length;
+  tbody.innerHTML = attempts.map(a =>
+    '<tr class="' + cssClass(a) + '">' +
+      '<td class="ts-cell">' + fmtTime(a.timestamp) + '</td>' +
+      '<td>' + esc(a.username) + '</td>' +
+      '<td class="ip-cell">' + esc(a.ipAddress) + '</td>' +
+      '<td>' + statusBadge(a) + '</td>' +
+      '<td class="msg-cell">' + esc(a.message) + '</td>' +
+    '</tr>'
+  ).join('');
+}
+
+function renderBlockedIps(ips) {
+  const tbody = document.getElementById('blocked-body');
+  if (!ips || ips.length === 0) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="2">No IPs blocked</td></tr>';
+    document.getElementById('blocked-count').textContent = '0';
+    return;
+  }
+  document.getElementById('blocked-count').textContent = ips.length;
+  tbody.innerHTML = ips.map(ip =>
+    '<tr class="blocked">' +
+      '<td class="ip-cell">' + esc(ip.ipAddress) + '</td>' +
+      '<td>' + ip.recentAttempts + '</td>' +
+    '</tr>'
+  ).join('');
+}
+
+function esc(s) {
+  if (!s) return '--';
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function updateTimestamp() {
+  document.getElementById('ts').textContent = new Date().toLocaleString('en-GB');
+}
+
+async function fetchData() {
+  const dot = document.querySelector('.dot');
+  dot.className = 'dot off';
+  try {
+    const [attemptsRes, blockedRes] = await Promise.all([
+      fetch('/api/auth/attempts'),
+      fetch('/api/auth/blocked-ips')
+    ]);
+    if (attemptsRes.ok && blockedRes.ok) {
+      const attempts = await attemptsRes.json();
+      const blocked = await blockedRes.json();
+      renderAttempts(attempts);
+      renderBlockedIps(blocked);
+      updateTimestamp();
+      dot.className = 'dot on';
+    }
+  } catch (e) {
+    console.warn('Dashboard fetch failed', e);
+    dot.className = 'dot off';
+  }
+}
+
+fetchData();
+setInterval(fetchData, 2000);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cerberus Gateway — Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f5f5f5; color: #333; min-height: 100vh; }
+        .header { background: linear-gradient(135deg, #ffffff, #f0f0f0); padding: 2rem; text-align: center; border-bottom: 2px solid #d32f2f; }
+        .header h1 { font-size: 2rem; color: #d32f2f; letter-spacing: 2px; }
+        .header p { color: #777; margin-top: 0.5rem; }
+        .layers { display: flex; justify-content: center; gap: 1rem; padding: 1.5rem; flex-wrap: wrap; }
+        .layer-badge { padding: 0.5rem 1.2rem; border-radius: 20px; font-size: 0.85rem; font-weight: 600; border: 1px solid; }
+        .layer-mtls { background: #e3f2fd; border-color: #1976d2; color: #1565c0; }
+        .layer-jwt { background: #e8f5e9; border-color: #388e3c; color: #2e7d32; }
+        .layer-rate { background: #fff3e0; border-color: #f57c00; color: #e65100; }
+        .container { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+        .stat-card { background: #ffffff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 1.2rem; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        .stat-card .value { font-size: 2rem; font-weight: 700; }
+        .stat-card .label { font-size: 0.8rem; color: #888; margin-top: 0.3rem; }
+        .stat-allowed .value { color: #2e7d32; }
+        .stat-blocked .value { color: #d32f2f; }
+        .stat-total .value { color: #1565c0; }
+        .stat-rate .value { color: #e65100; }
+        table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+        th { background: #f5f5f5; color: #d32f2f; padding: 0.8rem 1rem; text-align: left; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1px; border-bottom: 2px solid #e0e0e0; }
+        td { padding: 0.7rem 1rem; border-top: 1px solid #eeeeee; font-size: 0.9rem; color: #444; }
+        tr:hover td { background: #fafafa; }
+        .result-tag { padding: 0.2rem 0.7rem; border-radius: 12px; font-size: 0.78rem; font-weight: 600; display: inline-block; }
+        .result-allowed { background: #e8f5e9; color: #2e7d32; }
+        .result-no-cert { background: #ffebee; color: #c62828; }
+        .result-untrusted-ca { background: #ffebee; color: #d32f2f; }
+        .result-no-jwt { background: #f3e5f5; color: #7b1fa2; }
+        .result-bad-jwt { background: #f3e5f5; color: #8e24aa; }
+        .result-rate-limited { background: #fff3e0; color: #e65100; }
+        .result-token-issued { background: #e3f2fd; color: #1565c0; }
+        .result-cert-revoked { background: #ffebee; color: #d32f2f; }
+        .result-no-permission { background: #fce4ec; color: #c2185b; }
+        .result-cert-not-in-db { background: #ffebee; color: #d32f2f; }
+        .layer-db { background: #f1f8e9; border-color: #689f38; color: #558b2f; }
+        .refresh-info { text-align: center; color: #999; padding: 1rem; font-size: 0.8rem; }
+        .empty { text-align: center; padding: 3rem; color: #999; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>CERBERUS</h1>
+        <p>Zero-Trust API Gateway — Request Monitor</p>
+        <div class="layers" style="margin-top: 1rem;">
+            <span class="layer-badge layer-mtls">Layer 1: mTLS</span>
+            <span class="layer-badge layer-jwt">Layer 2: JWT</span>
+            <span class="layer-badge layer-rate">Layer 3: Rate Limit</span>
+            <span class="layer-badge layer-db">Layer 4: DB (Revocation + Permissions)</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="stats">
+            <div class="stat-card stat-total"><div class="value" id="stat-total">0</div><div class="label">Total Requests</div></div>
+            <div class="stat-card stat-allowed"><div class="value" id="stat-allowed">0</div><div class="label">Allowed</div></div>
+            <div class="stat-card stat-blocked"><div class="value" id="stat-blocked">0</div><div class="label">Blocked</div></div>
+            <div class="stat-card stat-rate"><div class="value" id="stat-rate-limited">0</div><div class="label">Rate Limited</div></div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Identity</th>
+                    <th>Route</th>
+                    <th>Result</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="log-body">
+                <tr><td colspan="5" class="empty">Waiting for requests...</td></tr>
+            </tbody>
+        </table>
+
+        <div class="refresh-info">Auto-refreshes every 2 seconds — reads from Oracle request_log table</div>
+    </div>
+
+    <script>
+        const RESULT_CLASSES = {
+            'allowed': 'result-allowed',
+            'no-cert': 'result-no-cert',
+            'untrusted-ca': 'result-untrusted-ca',
+            'no-jwt': 'result-no-jwt',
+            'bad-jwt': 'result-bad-jwt',
+            'rate-limited': 'result-rate-limited',
+            'token-issued': 'result-token-issued',
+            'cert-revoked': 'result-cert-revoked',
+            'no-permission': 'result-no-permission',
+            'cert-not-in-db': 'result-cert-not-in-db',
+        };
+
+        async function fetchLogs() {
+            try {
+                const res = await fetch('/api/request-logs');
+                const logs = await res.json();
+                renderLogs(logs);
+            } catch (e) {
+                console.error('Failed to fetch logs', e);
+            }
+        }
+
+        function renderLogs(logs) {
+            const tbody = document.getElementById('log-body');
+            if (!logs.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty">Waiting for requests...</td></tr>';
+                return;
+            }
+
+            let allowed = 0, blocked = 0, rateLimited = 0;
+            logs.forEach(l => {
+                if (l.result === 'allowed' || l.result === 'token-issued') allowed++;
+                else if (l.result === 'rate-limited') rateLimited++;
+                else blocked++;
+            });
+
+            document.getElementById('stat-total').textContent = logs.length;
+            document.getElementById('stat-allowed').textContent = allowed;
+            document.getElementById('stat-blocked').textContent = blocked;
+            document.getElementById('stat-rate-limited').textContent = rateLimited;
+
+            tbody.innerHTML = logs.map(l => {
+                const time = new Date(l.timestamp).toLocaleTimeString();
+                const cls = RESULT_CLASSES[l.result] || '';
+                return `<tr>
+                    <td>${time}</td>
+                    <td>${l.identity}</td>
+                    <td>${l.path}</td>
+                    <td><span class="result-tag ${cls}">${l.result}</span></td>
+                    <td>${l.statusCode}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        fetchLogs();
+        setInterval(fetchLogs, 2000);
+    </script>
+</body>
+</html>
